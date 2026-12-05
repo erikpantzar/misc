@@ -1,0 +1,411 @@
+<!doctype html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Runby–Kairo i Street View</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; font: 14px/1.4 system-ui, -apple-system, sans-serif; background: #111; color: #eee; }
+  #app { display: grid; grid-template-rows: 1fr 6px var(--map-h, 65vh); height: 100vh; }
+  body.travel #app { --map-h: 32vh; }
+  #map { width: 100%; height: 100%; }
+  .pano { position: absolute; inset: 0; opacity: 0; transition: opacity .3s; }
+  .pano.front { z-index: 1; opacity: 1; }
+  #pano-wrap { position: relative; min-height: 0; }
+  #divider { background: #222; border-top: 1px solid #333; border-bottom: 1px solid #333; }
+  #pano-empty { position: absolute; inset: 0; display: grid; place-items: center; color: #888; text-align: center; padding: 2rem; pointer-events: none; }
+  #pano-empty b { color: #eee; }
+  body.has-pano #pano-empty { display: none; }
+
+  .bar { position: absolute; z-index: 5; display: flex; gap: 6px; align-items: center; flex-wrap: wrap;
+         background: rgba(17,17,17,.82); backdrop-filter: blur(6px); padding: 8px; border-radius: 10px; }
+  #controls { top: 10px; left: 10px; right: 10px; }
+  #title { font-weight: 600; padding: 0 6px 0 2px; }
+  button { font: inherit; color: #eee; background: #2a2a2a; border: 1px solid #444; border-radius: 7px; padding: 6px 10px; cursor: pointer; }
+  button:hover:not(:disabled) { background: #383838; }
+  button:disabled { opacity: .4; cursor: default; }
+  button.primary { background: #c23c16; border-color: #c23c16; color: #fff; font-weight: 600; }
+  button.primary:hover:not(:disabled) { background: #a83312; }
+  .spacer { flex: 1; }
+  #stats { font-variant-numeric: tabular-nums; color: #bbb; padding: 0 4px; }
+  #progress { width: 100%; accent-color: #e4572e; }
+  #progress-row { display: none; width: 100%; }
+  body.travel #progress-row { display: flex; }
+  body:not(.travel) #btn-overview, body:not(.travel) #btn-play { display: none; }
+  body.travel #btn-go { display: none; }
+  .seg { display: inline-flex; border: 1px solid #444; border-radius: 7px; overflow: hidden; }
+  .seg button { border: 0; border-radius: 0; }
+  .seg button.on { background: #c23c16; color: #fff; }
+
+  #status { position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); z-index: 5; background: rgba(17,17,17,.85);
+            padding: 6px 12px; border-radius: 8px; color: #ccc; display: none; white-space: nowrap; }
+  #status.show { display: block; }
+
+  #key-dialog { position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,.75); display: none; place-items: center; }
+  #key-dialog.show { display: grid; }
+  #key-dialog form { background: #1c1c1c; border: 1px solid #333; border-radius: 12px; padding: 22px; width: min(480px, 92vw); }
+  #key-dialog h2 { margin: 0 0 8px; font-size: 18px; }
+  #key-dialog p { color: #aaa; margin: 0 0 14px; }
+  #key-dialog input { width: 100%; font: inherit; padding: 9px; border-radius: 7px; border: 1px solid #444; background: #111; color: #eee; margin-bottom: 12px; }
+  #key-error { color: #ff8a6b; min-height: 1.2em; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="pano-wrap">
+    <div id="pano-a" class="pano front"></div>
+    <div id="pano-b" class="pano"></div>
+    <div id="pano-empty"><div><b>Runby–Kairo</b>, RBR-sträckan i verkligheten.<br>Tryck <b>Åk!</b> för att köra sträckan i Street View.</div></div>
+    <div id="controls" class="bar">
+      <span id="title">Runby–Kairo</span>
+      <button id="btn-go" class="primary" disabled>Åk!</button>
+      <button id="btn-play">⏸ Paus</button>
+      <button id="btn-overview">🗺 Översikt</button>
+      <span class="seg" id="speed">
+        <button data-speed="walk">🚶 Gå</button>
+        <button data-speed="bike">🚲 Cykel</button>
+        <button data-speed="car" class="on">🚗 Bil</button>
+        <button data-speed="rally">🏁 Rally</button>
+      </span>
+      <span class="spacer"></span>
+      <span id="stats"></span>
+      <button id="btn-key" title="Byt API-nyckel">🔑</button>
+      <div id="progress-row"><input id="progress" type="range" min="0" max="1000" value="0"></div>
+    </div>
+    <div id="status"></div>
+  </div>
+  <div id="divider"></div>
+  <div id="map"></div>
+</div>
+
+<div id="key-dialog">
+  <form id="key-form">
+    <h2>Google Maps API-nyckel</h2>
+    <p>Sidan behöver en nyckel med <b>Maps JavaScript API</b> påslaget. Den sparas bara i den här webbläsaren.</p>
+    <input id="key-input" type="password" placeholder="AIza…" autocomplete="off" required>
+    <div id="key-error"></div>
+    <button class="primary" type="submit">Spara och starta</button>
+  </form>
+</div>
+
+<script>
+// A key restricted (HTTP referrer) to https://erikpantzar.github.io/misc/*. Leave empty to ask each visitor for their own.
+const MAPS_KEY = "";
+const ROUTE_URL = "runby-kairo.gpx";
+const KEY_STORAGE = "rbrRunbyKairo.mapsKey";
+const STEP_METERS = { walk: 6, bike: 10, car: 15, rally: 25 };
+const STEP_MS = { walk: 900, bike: 650, car: 450, rally: 300 };
+const TILE_URL = /streetviewpixels|googleusercontent|ggpht|cbk/;
+const TILES_QUIET_MS = 250;
+const TILES_MAX_WAIT_MS = 3000;
+const TRAVEL_ZOOM = 16;
+
+const $ = (id) => document.getElementById(id);
+const ui = {
+  go: $("btn-go"), play: $("btn-play"), overview: $("btn-overview"),
+  key: $("btn-key"), speed: $("speed"), stats: $("stats"), progress: $("progress"), status: $("status"),
+};
+
+const state = {
+  map: null, svService: null, routeLine: null, carMarker: null, routePath: null,
+  path: [], index: 0, playing: false, timer: null, speed: "car", lastPanoId: null, panoLoading: false, panos: [], front: 0, busy: false,
+};
+
+function getKey() { return localStorage.getItem(KEY_STORAGE) || MAPS_KEY; }
+
+function askForKey(message = "") {
+  $("key-error").textContent = message;
+  $("key-dialog").classList.add("show");
+  $("key-input").focus();
+}
+
+$("key-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  localStorage.setItem(KEY_STORAGE, $("key-input").value.trim());
+  location.reload();
+});
+
+ui.key.addEventListener("click", () => askForKey());
+
+window.gm_authFailure = () => {
+  localStorage.removeItem(KEY_STORAGE);
+  askForKey("Google tog inte emot nyckeln. Kolla att Maps JavaScript API är påslaget och att nyckeln tillåter den här adressen.");
+};
+
+function loadGoogleMaps(key) {
+  const script = document.createElement("script");
+  script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(key)}&v=weekly&libraries=geometry&callback=initApp&loading=async`;
+  script.async = true;
+  script.onerror = () => showStatus("Kunde inte ladda Google Maps. Är du online?", 0);
+  document.head.appendChild(script);
+}
+
+let statusTimer = null;
+function showStatus(text, ms = 3500) {
+  ui.status.textContent = text;
+  ui.status.classList.add("show");
+  clearTimeout(statusTimer);
+  if (ms) statusTimer = setTimeout(() => ui.status.classList.remove("show"), ms);
+}
+
+async function loadRoute() {
+  const response = await fetch(ROUTE_URL);
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  const xml = new DOMParser().parseFromString(await response.text(), "application/xml");
+  const points = [...xml.getElementsByTagName("trkpt")].map((p) => ({ lat: +p.getAttribute("lat"), lng: +p.getAttribute("lon") }));
+  if (points.length < 2) throw new Error("inga spårpunkter");
+  return points;
+}
+
+const routePoints = loadRoute();
+
+window.initApp = async () => {
+  state.map = new google.maps.Map($("map"), {
+    center: { lat: 59.52, lng: 17.87 }, zoom: 14, mapTypeId: "hybrid", streetViewControl: false, fullscreenControl: false,
+    mapTypeControlOptions: { position: google.maps.ControlPosition.TOP_RIGHT },
+    clickableIcons: false,
+  });
+  const panoOptions = {
+    visible: false, addressControl: false, fullscreenControl: false, motionTracking: false,
+    linksControl: false, panControl: false, zoomControl: false, showRoadLabels: false,
+  };
+  state.panos = [
+    new google.maps.StreetViewPanorama($("pano-a"), panoOptions),
+    new google.maps.StreetViewPanorama($("pano-b"), panoOptions),
+  ];
+  state.svService = new google.maps.StreetViewService();
+  state.routeLine = new google.maps.Polyline({ map: state.map, strokeColor: "#e4572e", strokeWeight: 5, strokeOpacity: .9 });
+  state.carMarker = new google.maps.Marker({
+    map: null, zIndex: 10,
+    icon: { path: google.maps.SymbolPath.FORWARD_CLOSED_ARROW, scale: 6, fillColor: "#ffd23f", fillOpacity: 1, strokeColor: "#111", strokeWeight: 2, rotation: 0 },
+  });
+  wireControls();
+
+  let points;
+  try {
+    points = await routePoints;
+  } catch (error) {
+    showStatus(`Kunde inte läsa rutten (${error.message}).`, 0);
+    return;
+  }
+  state.routePath = points.map((p) => new google.maps.LatLng(p.lat, p.lng));
+  state.routeLine.setPath(state.routePath);
+  const label = (text) => ({ text, color: "#fff", fontWeight: "700" });
+  new google.maps.Marker({ map: state.map, position: state.routePath[0], label: label("S"), title: "Start" });
+  new google.maps.Marker({ map: state.map, position: state.routePath[state.routePath.length - 1], label: label("M"), title: "Mål" });
+  ui.stats.textContent = formatKm(google.maps.geometry.spherical.computeLength(state.routePath));
+  fitRoute();
+  ui.go.disabled = false;
+};
+
+function fitRoute() {
+  const bounds = new google.maps.LatLngBounds();
+  state.routePath.forEach((p) => bounds.extend(p));
+  state.map.fitBounds(bounds);
+}
+
+function wireControls() {
+  ui.go.addEventListener("click", startTrip);
+  ui.play.addEventListener("click", () => setPlaying(!state.playing));
+  ui.overview.addEventListener("click", backToOverview);
+  ui.speed.addEventListener("click", (event) => {
+    const speed = event.target.dataset.speed;
+    if (speed) setSpeed(speed);
+  });
+  ui.progress.addEventListener("input", () => {
+    if (!state.path.length) return;
+    state.index = Math.round((ui.progress.value / 1000) * (state.path.length - 1));
+    showStep();
+  });
+  state.map.addListener("click", (event) => {
+    if (!document.body.classList.contains("travel")) return;
+    state.index = nearestIndex(state.path, event.latLng);
+    showStep();
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.target.tagName === "INPUT" && event.target.type !== "range") return;
+    if (event.code === "Space" && state.path.length) { event.preventDefault(); setPlaying(!state.playing); }
+    if (event.key === "1") setSpeed("walk");
+    if (event.key === "2") setSpeed("bike");
+    if (event.key === "3") setSpeed("car");
+    if (event.key === "4") setSpeed("rally");
+  });
+  window.addEventListener("resize", () => google.maps.event.trigger(state.map, "resize"));
+}
+
+function setSpeed(speed) {
+  const wasPlaying = state.playing;
+  const position = state.path[state.index];
+  state.speed = speed;
+  for (const button of ui.speed.querySelectorAll("button")) button.classList.toggle("on", button.dataset.speed === speed);
+  if (state.routePath && document.body.classList.contains("travel")) {
+    state.path = densify(state.routePath, STEP_METERS[speed]);
+    state.index = position ? nearestIndex(state.path, position) : 0;
+    setPlaying(wasPlaying);
+  }
+}
+
+function densify(path, stepMeters) {
+  const { computeDistanceBetween, interpolate } = google.maps.geometry.spherical;
+  const out = [path[0]];
+  let carry = 0;
+  for (let i = 1; i < path.length; i++) {
+    const a = path[i - 1], b = path[i];
+    const length = computeDistanceBetween(a, b);
+    let d = stepMeters - carry;
+    while (d <= length) {
+      out.push(interpolate(a, b, d / length));
+      d += stepMeters;
+    }
+    carry = length - (d - stepMeters);
+  }
+  const last = path[path.length - 1];
+  if (!out[out.length - 1].equals(last)) out.push(last);
+  return out;
+}
+
+function nearestIndex(path, position) {
+  const { computeDistanceBetween } = google.maps.geometry.spherical;
+  let best = 0, bestDistance = Infinity;
+  path.forEach((p, i) => {
+    const d = computeDistanceBetween(p, position);
+    if (d < bestDistance) { bestDistance = d; best = i; }
+  });
+  return best;
+}
+
+function startTrip() {
+  if (!state.routePath) return;
+  state.path = densify(state.routePath, STEP_METERS[state.speed]);
+  state.index = 0;
+  state.lastPanoId = null;
+  document.body.classList.add("travel");
+  state.carMarker.setMap(state.map);
+  state.map.setZoom(TRAVEL_ZOOM);
+  state.map.setCenter(state.path[0]);
+  setTimeout(() => google.maps.event.trigger(state.map, "resize"), 50);
+  showStep().then(() => setPlaying(true));
+}
+
+function backToOverview() {
+  setPlaying(false);
+  document.body.classList.remove("travel");
+  state.carMarker.setMap(null);
+  ui.stats.textContent = formatKm(google.maps.geometry.spherical.computeLength(state.routePath));
+  fitRoute();
+}
+
+function setPlaying(playing) {
+  state.playing = playing;
+  clearTimeout(state.timer);
+  ui.play.textContent = playing ? "⏸ Paus" : "▶ Spela";
+  if (playing) tick();
+}
+
+async function tick() {
+  if (!state.playing) return;
+  if (state.index >= state.path.length - 1) {
+    setPlaying(false);
+    showStatus("🏁 Framme i Kairo!", 4000);
+    return;
+  }
+  state.index++;
+  await showStep();
+  if (state.playing) state.timer = setTimeout(tick, STEP_MS[state.speed]);
+}
+
+function headingAt(i) {
+  const path = state.path;
+  const from = path[Math.max(0, Math.min(i, path.length - 2))];
+  const ahead = path[Math.min(i + 3, path.length - 1)];
+  return google.maps.geometry.spherical.computeHeading(from, ahead);
+}
+
+async function showStep() {
+  if (state.busy) return;
+  state.busy = true;
+  const position = state.path[state.index];
+  const heading = headingAt(state.index);
+  try {
+    state.carMarker.setPosition(position);
+    const icon = state.carMarker.getIcon();
+    state.carMarker.setIcon({ ...icon, rotation: heading });
+    if (state.playing || !state.map.getBounds()?.contains(position)) state.map.panTo(position);
+    ui.progress.value = Math.round((state.index / Math.max(1, state.path.length - 1)) * 1000);
+    const done = google.maps.geometry.spherical.computeLength(state.path.slice(0, state.index + 1));
+    ui.stats.textContent = `${formatKm(done)} / ${formatKm(google.maps.geometry.spherical.computeLength(state.path))}`;
+
+    state.panos.forEach((pano) => pano.setPov({ heading, pitch: 0 }));
+    if (!state.panoLoading) {
+      const radius = state.speed === "walk" ? 25 : 50;
+      const { data } = await state.svService.getPanorama({
+        location: position, radius, source: google.maps.StreetViewSource.OUTDOOR,
+        preference: google.maps.StreetViewPreference.NEAREST,
+      });
+      if (data.location.pano !== state.lastPanoId) {
+        state.lastPanoId = data.location.pano;
+        loadPanoBehind(data.location.pano, heading);
+      }
+    }
+  } catch {
+    showStatus("Ingen Street View här, hoppar vidare…", 1500);
+  } finally {
+    state.busy = false;
+  }
+}
+
+async function loadPanoBehind(panoId, heading) {
+  state.panoLoading = true;
+  const back = 1 - state.front;
+  const tilesLoaded = waitForTiles();
+  state.panos[back].setPano(panoId);
+  state.panos[back].setPov({ heading, pitch: 0 });
+  state.panos[back].setVisible(true);
+  await tilesLoaded;
+  await nextFrames(2);
+  $("pano-a").classList.toggle("front", back === 0);
+  $("pano-b").classList.toggle("front", back === 1);
+  state.front = back;
+  state.panoLoading = false;
+  document.body.classList.add("has-pano");
+}
+
+function nextFrames(count) {
+  return new Promise((resolve) => {
+    const step = (left) => (left ? requestAnimationFrame(() => step(left - 1)) : resolve());
+    step(count);
+  });
+}
+
+function waitForTiles() {
+  return new Promise((resolve) => {
+    const startedAt = performance.now();
+    let lastTileAt = 0;
+    const observer = new PerformanceObserver((list) => {
+      if (list.getEntries().some((entry) => TILE_URL.test(entry.name))) lastTileAt = performance.now();
+    });
+    observer.observe({ type: "resource" });
+    const check = setInterval(() => {
+      const now = performance.now();
+      const tilesSettled = lastTileAt && now - lastTileAt > TILES_QUIET_MS;
+      if (tilesSettled || now - startedAt > TILES_MAX_WAIT_MS) {
+        clearInterval(check);
+        observer.disconnect();
+        resolve();
+      }
+    }, 50);
+  });
+}
+
+function formatKm(meters) {
+  return meters < 1000 ? `${Math.round(meters)} m` : `${(meters / 1000).toFixed(1)} km`;
+}
+
+const key = getKey();
+if (key) loadGoogleMaps(key);
+else askForKey();
+</script>
+</body>
+</html>
