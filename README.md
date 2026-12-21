@@ -12,6 +12,7 @@ Each page lives in its own folder as `index.html`, so it gets a clean URL:
 | Sim rig challenge — shifter and handbrake mounting (Excalidraw) | https://erikpantzar.github.io/misc/sim-rig-challenge |
 | Context is the job — talk deck with speaker notes | https://erikpantzar.github.io/misc/talks/context |
 | RBR Runby–Kairo — drive the stage route in Google Street View | https://erikpantzar.github.io/misc/rbr-streetview-runby-kairo |
+| Making a voice: what you actually need — voice models, cloning and training guide | https://erikpantzar.github.io/misc/voice-models |
 
 Pages here are set to `noindex, nofollow` and the repo root carries a
 blanket-disallow `robots.txt` — the URLs work when shared, but search
