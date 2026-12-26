@@ -13,6 +13,7 @@ Each page lives in its own folder as `index.html`, so it gets a clean URL:
 | Context is the job — talk deck with speaker notes | https://erikpantzar.github.io/misc/talks/context |
 | RBR Runby–Kairo — drive the stage route in Google Street View | https://erikpantzar.github.io/misc/rbr-streetview-runby-kairo |
 | Making a voice: what you actually need — voice models, cloning and training guide | https://erikpantzar.github.io/misc/voice-models |
+| Short stories — eleven draft stories from Varo Tesk and beyond | https://erikpantzar.github.io/misc/stories |
 
 Pages here are set to `noindex, nofollow` and the repo root carries a
 blanket-disallow `robots.txt` — the URLs work when shared, but search

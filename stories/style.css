@@ -1,0 +1,48 @@
+:root{--fog:#d5dad6;--fog2:#bfc8c4;--ink:#1c2523;--soft:#4b5855;--link:#174a86;--blue:#174a86;--blue2:#1d5699;--white:#f6f8f6;--pale:#c9d8ea;--yellow:#f2c230;--post:#8b9693;--post2:#6a7572;
+--sign:Overpass,"Highway Gothic",sans-serif;--text:Literata,Georgia,serif}
+@media(prefers-color-scheme:dark){:root{--fog:#141a1a;--fog2:#1e2726;--ink:#dce2de;--soft:#9fada8;--link:#9cc3f0;--blue:#123e72;--blue2:#184a85;--pale:#b5c9e2;--post:#4a5552;--post2:#343d3b}}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;min-height:100vh;color:var(--ink);background:var(--fog) linear-gradient(var(--fog2),var(--fog) 34rem) no-repeat;font:1.1875rem/1.65 var(--text)}
+a{color:var(--link);text-underline-offset:.2em;text-decoration-thickness:1px}
+a:focus-visible{outline:3px solid var(--yellow);outline-offset:3px;border-radius:6px}
+h1,h2,p,ol{margin:0;padding:0}
+
+/* the front page: an enamelled road sign from the Korvat works */
+.home main{max-width:52rem;margin:auto;padding:clamp(2rem,7vw,5rem) 1rem 0}
+.lead{max-width:34rem;margin:0 0 2.25rem clamp(0rem,3vw,1.75rem)}
+.lead h1{font:800 clamp(2.4rem,7vw,3.6rem)/1.02 var(--sign);letter-spacing:-.015em;margin-bottom:.8rem}
+.lead p{color:var(--soft)}
+.sign,.plate{color:var(--white);background:linear-gradient(168deg,var(--blue2),var(--blue) 55%);border-radius:14px;box-shadow:inset 0 0 0 5px var(--blue),inset 0 0 0 8px var(--white),0 1px 0 #0003,0 18px 30px -18px #0a1a2a99}
+.sign{position:relative;z-index:1;padding:clamp(1.3rem,4vw,2rem) clamp(1rem,4vw,2.1rem) clamp(1rem,3vw,1.6rem)}
+.top{display:flex;align-items:center;justify-content:space-between;font:800 clamp(1.5rem,5vw,2.3rem)/1 var(--sign);padding:.3rem .5rem 1rem;border-bottom:3px solid var(--white);margin-bottom:.5rem}
+.top svg{width:1.25em;fill:currentColor;flex:none}
+ol{list-style:none}
+.sign a{display:grid;grid-template-columns:2.4rem 1fr auto;column-gap:.9rem;align-items:baseline;padding:.8rem .5rem .75rem;color:inherit;text-decoration:none;border-radius:8px}
+.sign li+li{border-top:1px solid #ffffff2e}
+.no{justify-self:start;min-width:2.1rem;padding:.42em .4em .3em;border-radius:5px;background:var(--white);color:var(--blue);font:800 .95rem/1 var(--sign);text-align:center;font-variant-numeric:tabular-nums}
+.name{font:700 clamp(1.2rem,3.6vw,1.5rem)/1.2 var(--sign);letter-spacing:.002em}
+.far{font:800 clamp(1.2rem,3.6vw,1.5rem)/1.2 var(--sign);font-variant-numeric:tabular-nums;white-space:nowrap}
+.far small{font-size:.62em;font-weight:700;color:var(--pale)}
+.about{grid-column:2/-1;margin-top:.15rem;max-width:36rem;color:var(--pale);font:400 1rem/1.45 var(--text)}
+.sign a:hover .no,.plate[href]:hover .no{background:var(--yellow);color:#1c2523}
+.sign a:hover .name,.plate[href]:hover .name{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:.18em}
+.posts{display:flex;justify-content:space-between;height:clamp(5rem,14vw,8rem);padding:0 17%}
+.posts i{width:14px;background:linear-gradient(90deg,var(--post),var(--post2));-webkit-mask:linear-gradient(#000 35%,#0000);mask:linear-gradient(#000 35%,#0000)}
+
+/* a story: the same enamel for its name, then nothing but the text */
+.story main,.story footer,.back{max-width:39rem;margin:auto;padding:0 1.25rem}
+.back{padding-top:1.4rem}
+.back a,footer p a{font:700 1rem/1.4 var(--sign)}
+.plate{display:grid;grid-template-columns:auto 1fr auto;gap:.9rem;align-items:center;padding:1.35rem 1.5rem 1.2rem;text-decoration:none}
+header.plate{margin:clamp(1.4rem,5vw,2.8rem) -.25rem clamp(2rem,6vw,3.2rem)}
+header .name{font-size:clamp(1.55rem,5.6vw,2.2rem);line-height:1.08;text-wrap:balance}
+article p{margin:0 0 1.05em;text-wrap:pretty;hanging-punctuation:first}
+article h2{font:800 1.25rem/1.2 var(--sign);margin:2.1em 0 .6em}
+article strong{font-weight:650}
+article hr{width:3.2rem;height:8px;margin:2.6rem 0;border:0;background:var(--yellow);border-radius:1px}
+.story footer{padding-top:1.5rem;padding-bottom:4rem}
+.story footer p{margin-top:1.4rem}
+footer .plate{border-radius:12px}
+@media(max-width:30rem){body{font-size:1.125rem}.sign a{grid-template-columns:2.1rem 1fr auto;column-gap:.7rem;padding-inline:.25rem}.top{padding-inline:.25rem}.plate{padding-inline:1.15rem;gap:.7rem}}
+@media print{body{background:none}.back,footer{display:none}}
